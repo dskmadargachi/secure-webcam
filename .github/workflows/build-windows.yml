@@ -51,7 +51,7 @@ jobs:
           $log = Join-Path $env:LOCALAPPDATA "SecureCam\selftest.txt"
           if (Test-Path $log) { Get-Content $log }
           if ($p.ExitCode -ne 0) { throw "Built .exe failed its self-test (exit code $($p.ExitCode))" }
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: SecureCamReceiver-exe
           path: receiver/dist/SecureCamReceiver.exe
