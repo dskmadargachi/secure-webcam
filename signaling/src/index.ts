@@ -150,11 +150,13 @@ export class Room {
       return this.reject(ws, "bad_pin");
     }
 
-    if (this.peers[role]) return this.reject(ws, "room_full"); // 1-to-1 only
+    // The PIN is verified, so a second socket for the same role is the same device reconnecting after a
+    // network blip (the old socket can linger for up to STALE_MS). Replace it instead of rejecting.
+    this.evict(role);
 
     const iceServers = await this.iceServers();
     if (this.destroyed) return this.reject(ws, "closed");
-    if (this.peers[role]) return this.reject(ws, "room_full");
+    this.evict(role);
 
     const peer: Peer = { ws, role, lastSeen: Date.now() };
     this.peers[role] = peer;
@@ -166,6 +168,14 @@ export class Room {
     this.send(ws, { type: "joined", role, peerPresent: !!other, iceServers });
     if (other) this.send(other.ws, { type: "peer-joined" });
     return peer;
+  }
+
+  /** Drops a stale socket of the given role without telling the other side the peer left. */
+  private evict(role: Role) {
+    const old = this.peers[role];
+    if (!old) return;
+    delete this.peers[role];
+    safeClose(old.ws, 1000, "replaced");
   }
 
   private reject(ws: WebSocket, code: string): null {
