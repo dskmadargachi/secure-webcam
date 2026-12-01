@@ -1,4 +1,5 @@
 name: Build Windows receiver (.exe)
+# Runs on pushes to main that touch this app, on version tags, and manually (Actions → Run workflow).
 on:
   push:
     branches: [main]

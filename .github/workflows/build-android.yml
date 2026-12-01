@@ -1,4 +1,5 @@
 name: Build Android APK
+# Runs on pushes to main that touch this app, on version tags, and manually (Actions → Run workflow).
 on:
   push:
     branches: [main]
