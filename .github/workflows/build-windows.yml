@@ -18,8 +18,8 @@ jobs:
       run:
         working-directory: receiver
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
           cache: pip
@@ -51,7 +51,7 @@ jobs:
           $log = Join-Path $env:LOCALAPPDATA "SecureCam\selftest.txt"
           if (Test-Path $log) { Get-Content $log }
           if ($p.ExitCode -ne 0) { throw "Built .exe failed its self-test (exit code $($p.ExitCode))" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: SecureCamReceiver-exe
           path: receiver/dist/SecureCamReceiver.exe

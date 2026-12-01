@@ -15,15 +15,15 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: "8.9"
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
       - name: Ensure launcher + notification icons exist
@@ -61,7 +61,7 @@ jobs:
           grep -q "drawable/brand_logo" apk-resources.txt || { echo "in-app logo missing from APK"; exit 1; }
           "$AAPT2" dump badging SecureCam.apk | grep -q "application-icon" || { echo "no application icon in manifest"; exit 1; }
           echo "APK contents OK"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: SecureCam-apk
           path: SecureCam.apk
