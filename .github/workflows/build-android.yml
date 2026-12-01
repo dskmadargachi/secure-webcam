@@ -54,9 +54,12 @@ jobs:
         run: cp android/app/build/outputs/apk/release/*.apk SecureCam.apk
       - name: Verify icons and background-service pieces are in the APK
         run: |
-          unzip -l SecureCam.apk > apk-contents.txt
-          grep -q "ic_launcher" apk-contents.txt || { echo "launcher icon missing from APK"; exit 1; }
-          grep -q "brand_logo" apk-contents.txt || { echo "in-app logo missing from APK"; exit 1; }
+          # Release builds shorten res/ file paths, so check resource NAMES from the resource table instead.
+          AAPT2=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$AAPT2" dump resources SecureCam.apk > apk-resources.txt
+          grep -q "mipmap/ic_launcher" apk-resources.txt || { echo "launcher icon missing from APK"; exit 1; }
+          grep -q "drawable/brand_logo" apk-resources.txt || { echo "in-app logo missing from APK"; exit 1; }
+          "$AAPT2" dump badging SecureCam.apk | grep -q "application-icon" || { echo "no application icon in manifest"; exit 1; }
           echo "APK contents OK"
       - uses: actions/upload-artifact@v4
         with:
