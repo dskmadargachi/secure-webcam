@@ -40,7 +40,7 @@ class SecureStore private constructor(
             val s = prefs.getString(K_SERVER, null)
             val r = prefs.getString(K_ROOM, null)
             val p = prefs.getString(K_PIN, null)
-            return if (s.isNullOrEmpty() || r.isNullOrEmpty() || p.isNullOrEmpty()) null else PairInfo(s, r, p, prefs.getString(K_NAME, ).orEmpty())
+            return if (s.isNullOrEmpty() || r.isNullOrEmpty() || p.isNullOrEmpty()) null else PairInfo(s, r, p, prefs.getString(K_NAME, "").orEmpty())
         }
 
     fun saveLastPair(pair: PairInfo) {

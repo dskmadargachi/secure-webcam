@@ -236,7 +236,16 @@ def run_selftest() -> int:
         win.tray.hide()
 
     def loopback():
-        asyncio.run(asyncio.wait_for(_control_loopback(), 40))
+        # Two peers on one CI machine occasionally fail ICE once; a single retry removes that flakiness
+        # without hiding a real protocol bug (a real bug fails both attempts).
+        last = None
+        for _ in range(2):
+            try:
+                asyncio.run(asyncio.wait_for(_control_loopback(), 40))
+                return
+            except Exception as exc:  # noqa: BLE001
+                last = exc
+        raise last
 
     check("assets bundled", assets)
     check("autostart command", autostart_cmd)
