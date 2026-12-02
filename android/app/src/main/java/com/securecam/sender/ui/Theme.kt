@@ -1,12 +1,15 @@
 package com.securecam.sender.ui
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 
 /** SecureCam design tokens: slate surfaces with cyan / emerald accents. */
 object Brand {
@@ -51,5 +54,11 @@ private val AppShapes = Shapes(
 
 @Composable
 fun SecureCamTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = Scheme, shapes = AppShapes, content = content)
+    MaterialTheme(colorScheme = Scheme, shapes = AppShapes) {
+        // Material3's default body style has a fixed 24sp line height, which looks double-spaced next to
+        // our 12-15sp text. A proportional line height keeps every size tight and readable.
+        CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(lineHeight = 1.35.em)) {
+            content()
+        }
+    }
 }

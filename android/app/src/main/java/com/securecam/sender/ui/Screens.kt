@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -209,31 +212,44 @@ fun HomeScreen(
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color(0xFF111B33), Brand.Bg))),
     ) {
-        RoundIconButton(
-            R.drawable.ic_settings, "Settings", onSettings,
-            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp),
-        )
         Column(
             Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 72.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Image(
-                painterResource(R.drawable.brand_logo),
-                contentDescription = null,
-                modifier = Modifier.size(112.dp).clip(RoundedCornerShape(28.dp)),
-            )
-            Spacer(Modifier.height(20.dp))
-            Text("SecureCam", color = Brand.TextHi, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Box(
+                Modifier
+                    .size(200.dp)
+                    .background(
+                        Brush.radialGradient(listOf(Brand.Cyan.copy(alpha = 0.22f), Color.Transparent)),
+                        CircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painterResource(R.drawable.brand_logo),
+                    contentDescription = null,
+                    modifier = Modifier.size(112.dp).clip(RoundedCornerShape(28.dp)),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("SecureCam", color = Brand.TextHi, fontSize = 32.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             Text(
                 "Turn this phone into an encrypted webcam for your PC.",
                 color = Brand.TextLo, fontSize = 15.sp, textAlign = TextAlign.Center,
             )
+            Spacer(Modifier.height(22.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                FeatureLine("End-to-end encrypted video and audio")
+                FeatureLine("Switch camera, flash and quality from your PC")
+                FeatureLine("Keeps streaming with the screen off")
+            }
             Spacer(Modifier.height(28.dp))
             if (message != null) {
                 Box(
@@ -269,7 +285,25 @@ fun HomeScreen(
                     Text("Connect", color = Brand.Cyan, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 }
             }
+            Spacer(Modifier.height(28.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Brand.Card.copy(alpha = 0.6f))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("HOW IT WORKS", color = Brand.TextLo, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
+                StepLine("1", "Open SecureCam Receiver on your PC")
+                StepLine("2", "Scan the QR code it shows")
+                StepLine("3", "Pick “SecureCam” as the camera in any app")
+            }
         }
+        RoundIconButton(
+            R.drawable.ic_settings, "Settings", onSettings,
+            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp),
+        )
     }
 }
 
@@ -341,5 +375,26 @@ fun StreamScreen(c: StreamController, onSettings: () -> Unit) {
             )
             ControlButton(R.drawable.ic_settings, "Settings", onClick = onSettings)
         }
+    }
+}
+
+@Composable
+private fun FeatureLine(text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).background(Brand.Emerald, CircleShape))
+        Spacer(Modifier.size(10.dp))
+        Text(text, color = Brand.TextHi.copy(alpha = 0.9f), fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun StepLine(number: String, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(24.dp).background(Brand.Cyan.copy(alpha = 0.16f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { Text(number, color = Brand.Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        Spacer(Modifier.size(12.dp))
+        Text(text, color = Brand.TextHi.copy(alpha = 0.9f), fontSize = 14.sp)
     }
 }
