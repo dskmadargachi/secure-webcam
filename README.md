@@ -25,7 +25,13 @@ scripts/     generate_icons.py - builds every icon for both platforms (Pillow + 
 4. **Actions → Deploy signaling server → Run workflow.** Your server is `wss://securecam-signaling.<your-subdomain>.workers.dev`.
 5. GitHub repo → **Settings → Secrets and variables → Actions → Variables**: add `SIGNALING_URL` = that `wss://…` URL. Builds bake it in as the default (it can also be typed into either app).
 
-### Optional TURN (strict mobile carrier NAT)
+### TURN relay (needed for mobile data)
+Phone on mobile data and PC on Wi-Fi almost always needs a relay (carrier-grade NAT). The quickest free option:
+1. Cloudflare dashboard → **Realtime** (Calls) → **TURN** → **Create TURN key**. Note the *Key ID* and *API token*.
+2. Worker → **Settings → Variables and Secrets** → add secrets `CF_TURN_KEY_ID` and `CF_TURN_API_TOKEN`. No redeploy needed.
+3. Reconnect: the status shows **Connected (WAN)** with a relay path. Without a relay the apps now say so.
+
+### Optional TURN (other providers)
 Set as Worker **secrets** (Cloudflare dashboard → Worker → Settings, or `npx wrangler secret put NAME` in `signaling/`):
 - Metered.ca or any TURN: `TURN_URLS` (comma-separated), `TURN_USERNAME`, `TURN_CREDENTIAL`
 - Cloudflare Calls TURN: `CF_TURN_KEY_ID`, `CF_TURN_API_TOKEN` (short-lived credentials are minted per session)

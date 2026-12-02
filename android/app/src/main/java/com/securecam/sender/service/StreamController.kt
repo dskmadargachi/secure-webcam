@@ -55,6 +55,8 @@ class StreamController(private val app: Context, owner: LifecycleOwner) {
     private var syncJob: Job? = null
     private var stopped = false
     private var lastSwitchAt = 0L
+    private var relayAvailable = true
+    private var failures = 0
 
     fun start(pair: PairInfo, preset: Preset) {
         state.update { it.copy(phase = Phase.CONNECTING, message = "Connecting to signaling server…", preset = preset) }
@@ -74,6 +76,7 @@ class StreamController(private val app: Context, owner: LifecycleOwner) {
                 onJoined?.invoke()
                 iceServers = parseIce(m.optJSONArray("iceServers"))
                 peerPresent = m.optBoolean("peerPresent")
+                relayAvailable = m.optBoolean("relay", true)
                 if (!peerPresent) set(Phase.WAITING, "Waiting for the PC receiver…")
                 else if (!(state.value.phase == Phase.STREAMING && rtc.isConnected)) negotiate()
             }
@@ -95,7 +98,10 @@ class StreamController(private val app: Context, owner: LifecycleOwner) {
     }
 
     private fun negotiate() {
-        set(Phase.NEGOTIATING, "Negotiating secure connection…")
+        set(
+            Phase.NEGOTIATING,
+            if (failures > 0 && !relayAvailable) NO_RELAY_HINT else "Negotiating secure connection…",
+        )
         rtc.startNegotiation(iceServers, state.value.preset)
     }
 
@@ -111,11 +117,12 @@ class StreamController(private val app: Context, owner: LifecycleOwner) {
             when (s) {
                 PeerConnection.PeerConnectionState.CONNECTED -> {
                     retryJob?.cancel()
+                    failures = 0
                     set(Phase.STREAMING, "Streaming (DTLS-SRTP encrypted)")
                     startStats()
                 }
                 PeerConnection.PeerConnectionState.DISCONNECTED -> retry(5_000)
-                PeerConnection.PeerConnectionState.FAILED -> retry(500)
+                PeerConnection.PeerConnectionState.FAILED -> { failures++; retry(500) }
                 else -> {}
             }
         }
@@ -293,6 +300,11 @@ class StreamController(private val app: Context, owner: LifecycleOwner) {
             out.add(b.createIceServer())
         }
         return out
+    }
+
+    private companion object {
+        const val NO_RELAY_HINT =
+            "Can't reach the PC directly. Mobile data usually needs a TURN relay: add one to your signaling server (see README)."
     }
 
     private fun errorText(code: String) = when (code) {

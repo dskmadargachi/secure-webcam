@@ -165,7 +165,8 @@ export class Room {
       this.everPaired = true;
       if (this.lobbyTimer) { clearTimeout(this.lobbyTimer); this.lobbyTimer = null; }
     }
-    this.send(ws, { type: "joined", role, peerPresent: !!other, iceServers });
+    const relay = iceServers.some((s) => JSON.stringify(s.urls ?? "").includes("turn"));
+    this.send(ws, { type: "joined", role, peerPresent: !!other, iceServers, relay });
     if (other) this.send(other.ws, { type: "peer-joined" });
     return peer;
   }
