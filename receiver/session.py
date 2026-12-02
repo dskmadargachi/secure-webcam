@@ -3,6 +3,7 @@ import asyncio
 import ipaddress
 import logging
 import secrets
+import socket
 import time
 from urllib.parse import urlencode
 
@@ -21,6 +22,14 @@ PRESETS = {
     "1080p · 30 fps": (1920, 1080, 30),
     "1080p · 60 fps": (1920, 1080, 60),
 }
+
+
+def _pc_name() -> str:
+    """Friendly name shown in the phone's connection history."""
+    try:
+        return socket.gethostname()[:40] or "PC"
+    except Exception:
+        return "PC"
 
 
 def normalize_server(url: str) -> str:
@@ -136,7 +145,7 @@ class Controller:
             return
         self.room = secrets.token_urlsafe(16)  # 128-bit, single-use
         self.pin = f"{secrets.randbelow(1_000_000):06d}"
-        uri = "securecam://pair?" + urlencode({"s": self.server, "r": self.room, "p": self.pin})
+        uri = "securecam://pair?" + urlencode({"s": self.server, "r": self.room, "p": self.pin, "n": _pc_name()})
         self.emit("session", {"room": self.room, "pin": self.pin, "uri": uri})
         self.phase("waiting")
         self.status("Connecting to signaling server…")

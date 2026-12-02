@@ -4,8 +4,11 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.securecam.sender.HistoryEntry
 import com.securecam.sender.PairInfo
 import com.securecam.sender.Preset
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * App settings plus the last paired room, kept in EncryptedSharedPreferences
@@ -37,7 +40,7 @@ class SecureStore private constructor(
             val s = prefs.getString(K_SERVER, null)
             val r = prefs.getString(K_ROOM, null)
             val p = prefs.getString(K_PIN, null)
-            return if (s.isNullOrEmpty() || r.isNullOrEmpty() || p.isNullOrEmpty()) null else PairInfo(s, r, p)
+            return if (s.isNullOrEmpty() || r.isNullOrEmpty() || p.isNullOrEmpty()) null else PairInfo(s, r, p, prefs.getString(K_NAME, ).orEmpty())
         }
 
     fun saveLastPair(pair: PairInfo) {
@@ -46,7 +49,34 @@ class SecureStore private constructor(
             .putString(K_SERVER, pair.server)
             .putString(K_ROOM, pair.room)
             .putString(K_PIN, pair.pin)
+            .putString(K_NAME, pair.name)
             .apply()
+    }
+
+    /** Recent PCs, newest first. Holds only a name, a host and a time (no Room ID or PIN). */
+    val history: List<HistoryEntry>
+        get() = runCatching {
+            val arr = JSONArray(prefs.getString(K_HISTORY, "[]"))
+            (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                HistoryEntry(o.optString("name"), o.optString("host"), o.optLong("at"))
+            }
+        }.getOrDefault(emptyList())
+
+    /** Called when a session is accepted by the server. The same PC is merged into one entry. */
+    fun recordConnection(pair: PairInfo, now: Long = System.currentTimeMillis()) {
+        val host = pair.server.removePrefix("wss://").substringBefore('/')
+        val entry = HistoryEntry(pair.name, host, now)
+        val rest = history.filterNot { it.name == entry.name && it.host == entry.host }
+        val arr = JSONArray()
+        (listOf(entry) + rest).take(MAX_HISTORY).forEach {
+            arr.put(JSONObject().put("name", it.name).put("host", it.host).put("at", it.connectedAt))
+        }
+        prefs.edit().putString(K_HISTORY, arr.toString()).apply()
+    }
+
+    fun clearHistory() {
+        prefs.edit().remove(K_HISTORY).apply()
     }
 
     fun clearLastPair() {
@@ -62,6 +92,9 @@ class SecureStore private constructor(
         private const val K_SERVER = "last_server"
         private const val K_ROOM = "last_room"
         private const val K_PIN = "last_pin"
+        private const val K_NAME = "last_name"
+        private const val K_HISTORY = "history"
+        private const val MAX_HISTORY = 6
 
         @Volatile private var instance: SecureStore? = null
 

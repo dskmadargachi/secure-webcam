@@ -39,7 +39,18 @@ class CameraController(
     private var preview: Preview? = null
     private var surfaceProvider: Preview.SurfaceProvider? = null
 
+    // The Preview use case needs a visible surface. When the app is minimised that surface is destroyed and a
+    // Preview that is still bound can stall the whole capture session (the stream freezes), so the preview is
+    // only bound while the UI is on screen; ImageAnalysis (the stream) is always bound.
+    private var previewActive = true
+    private var lastBack = true
+    private var lastPreset: Preset? = null
+    private var lastOnBound: (Boolean) -> Unit = {}
+
     fun bind(back: Boolean, preset: Preset, onBound: (hasTorch: Boolean) -> Unit = {}) {
+        lastBack = back
+        lastPreset = preset
+        lastOnBound = onBound
         val future = ProcessCameraProvider.getInstance(ctx)
         future.addListener({
             try {
@@ -71,15 +82,18 @@ class CameraController(
                         .setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, range)
                 }
 
-                val pv = previewBuilder.build()
-                pv.setSurfaceProvider(surfaceProvider)
+                val pv = if (previewActive) previewBuilder.build().also { it.setSurfaceProvider(surfaceProvider) } else null
                 val analysis = analysisBuilder.build()
                 analysis.setAnalyzer(executor) { img ->
                     try { onFrame(img) } finally { img.close() }
                 }
 
                 p.unbindAll()
-                val cam = p.bindToLifecycle(owner, selector, pv, analysis)
+                val cam = if (pv != null) {
+                    p.bindToLifecycle(owner, selector, pv, analysis)
+                } else {
+                    p.bindToLifecycle(owner, selector, analysis)
+                }
                 camera = cam
                 preview = pv
                 onBound(cam.cameraInfo.hasFlashUnit())
@@ -101,6 +115,14 @@ class CameraController(
         } catch (e: Exception) {
             null
         }
+    }
+
+    /** Called when the UI goes to / comes back from the background. Rebinds only when it actually changes. */
+    fun setPreviewActive(active: Boolean) {
+        if (previewActive == active) return
+        previewActive = active
+        val preset = lastPreset ?: return
+        bind(lastBack, preset, lastOnBound)
     }
 
     fun attachPreview(sp: Preview.SurfaceProvider) {

@@ -49,11 +49,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.securecam.sender.HistoryEntry
 import com.securecam.sender.PairInfo
 import com.securecam.sender.PairParser
 import com.securecam.sender.R
 import com.securecam.sender.StreamState
+import com.securecam.sender.relativeTime
 import com.securecam.sender.data.SecureStore
 import com.securecam.sender.service.StreamController
 import com.securecam.sender.service.StreamService
@@ -80,6 +84,7 @@ fun AppRoot(deepLink: StateFlow<String?>, reconnectRequest: MutableStateFlow<Boo
     var showManual by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var lastPair by remember { mutableStateOf(store.lastPair) }
+    var history by remember { mutableStateOf(store.history) }
 
     val c = controller
     val live by (c?.state ?: IDLE_STATE).collectAsStateWithLifecycle()
@@ -131,7 +136,10 @@ fun AppRoot(deepLink: StateFlow<String?>, reconnectRequest: MutableStateFlow<Boo
     }
 
     // The stored pairing changes as sessions start and end.
-    LaunchedEffect(controller, lastMessage) { lastPair = store.lastPair }
+    LaunchedEffect(controller, lastMessage) {
+        lastPair = store.lastPair
+        history = store.history
+    }
 
     Box(Modifier.fillMaxSize().background(Brand.Bg)) {
         if (c != null) {
@@ -140,6 +148,12 @@ fun AppRoot(deepLink: StateFlow<String?>, reconnectRequest: MutableStateFlow<Boo
             HomeScreen(
                 message = error ?: lastMessage.ifBlank { null },
                 lastPair = lastPair,
+                history = history,
+                onHistoryTap = { index ->
+                    val pair = lastPair
+                    if (index == 0 && pair != null) begin(pair) else { error = null; scanPerm.launch(Manifest.permission.CAMERA) }
+                },
+                onClearHistory = { store.clearHistory(); history = emptyList() },
                 onScan = { error = null; scanPerm.launch(Manifest.permission.CAMERA) },
                 onManual = { error = null; prefill = null; showManual = true },
                 onReconnect = { lastPair?.let { begin(it) } },
@@ -202,6 +216,9 @@ fun AppRoot(deepLink: StateFlow<String?>, reconnectRequest: MutableStateFlow<Boo
 fun HomeScreen(
     message: String?,
     lastPair: PairInfo?,
+    history: List<HistoryEntry>,
+    onHistoryTap: (Int) -> Unit,
+    onClearHistory: () -> Unit,
     onScan: () -> Unit,
     onManual: () -> Unit,
     onReconnect: () -> Unit,
@@ -264,7 +281,7 @@ fun HomeScreen(
             PrimaryButton("Scan QR from PC", onScan, Modifier.fillMaxWidth())
             Spacer(Modifier.height(12.dp))
             GhostButton("Enter pairing details", onManual, Modifier.fillMaxWidth())
-            if (lastPair != null) {
+            if (lastPair != null && history.isEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 Row(
                     Modifier
@@ -283,6 +300,23 @@ fun HomeScreen(
                         )
                     }
                     Text("Connect", color = Brand.Cyan, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                }
+            }
+            if (history.isNotEmpty()) {
+                Spacer(Modifier.height(28.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "RECENT PCS", color = Brand.TextLo, fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "Clear", color = Brand.TextLo, fontSize = 12.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClearHistory).padding(8.dp),
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    history.forEachIndexed { i, h -> HistoryRow(h, live = i == 0 && lastPair != null) { onHistoryTap(i) } }
                 }
             }
             Spacer(Modifier.height(28.dp))
@@ -318,6 +352,24 @@ fun StreamScreen(c: StreamController, onSettings: () -> Unit) {
     DisposableEffect(previewView) {
         c.attachPreview(previewView.surfaceProvider)
         onDispose { c.detachPreview() }
+    }
+
+    // Minimised or screen off: drop the preview so the camera session keeps streaming without a surface.
+    val activity = ctx as? androidx.activity.ComponentActivity
+    DisposableEffect(activity) {
+        val lifecycle = activity?.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> c.setPreviewActive(true)
+                Lifecycle.Event.ON_STOP -> c.setPreviewActive(false)
+                else -> {}
+            }
+        }
+        lifecycle?.addObserver(observer)
+        onDispose {
+            lifecycle?.removeObserver(observer)
+            c.setPreviewActive(true)
+        }
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -396,5 +448,32 @@ private fun StepLine(number: String, text: String) {
         ) { Text(number, color = Brand.Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
         Spacer(Modifier.size(12.dp))
         Text(text, color = Brand.TextHi.copy(alpha = 0.9f), fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun HistoryRow(entry: HistoryEntry, live: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Brand.Card)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(36.dp).background(Brand.Cyan.copy(alpha = 0.16f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { Text(entry.title.take(1).uppercase(), color = Brand.Cyan, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+        Spacer(Modifier.size(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(entry.title, color = Brand.TextHi, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
+            Text("Connected ${relativeTime(entry.connectedAt)}", color = Brand.TextLo, fontSize = 12.sp, maxLines = 1)
+        }
+        Text(
+            if (live) "Connect" else "Scan QR",
+            color = if (live) Brand.Cyan else Brand.TextLo, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
+        )
     }
 }

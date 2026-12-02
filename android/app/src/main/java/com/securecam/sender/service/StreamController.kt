@@ -222,6 +222,7 @@ class StreamController(private val app: Context, owner: LifecycleOwner) {
     // ------------------------------------------------------------ user controls
     fun attachPreview(sp: Preview.SurfaceProvider) = camera.attachPreview(sp)
     fun detachPreview() = camera.detachPreview()
+    fun setPreviewActive(active: Boolean) = camera.setPreviewActive(active)
     fun focus(p: MeteringPoint) = camera.focus(p)
 
     fun toggleTorch() {

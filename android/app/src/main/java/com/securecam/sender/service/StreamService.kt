@@ -75,6 +75,7 @@ class StreamService : LifecycleService() {
                 intent.getStringExtra(EXTRA_SERVER).orEmpty(),
                 intent.getStringExtra(EXTRA_ROOM).orEmpty(),
                 intent.getStringExtra(EXTRA_PIN).orEmpty(),
+                intent.getStringExtra(EXTRA_NAME).orEmpty(),
             )
             val preset = runCatching { Preset.valueOf(intent.getStringExtra(EXTRA_PRESET).orEmpty()) }
                 .getOrDefault(Preset.P720_30)
@@ -83,7 +84,10 @@ class StreamService : LifecycleService() {
             acquireLocks()
             val store = SecureStore.get(this)
             val c = StreamController(applicationContext, this)
-            c.onJoined = { store.saveLastPair(pair) } // remembered only once the server accepted it
+            c.onJoined = { // remembered only once the server accepted it
+                store.saveLastPair(pair)
+                store.recordConnection(pair)
+            }
             c.onEnded = { msg ->
                 lastMessage.value = msg
                 stopSelf()
@@ -212,6 +216,7 @@ class StreamService : LifecycleService() {
         private const val EXTRA_SERVER = "server"
         private const val EXTRA_ROOM = "room"
         private const val EXTRA_PIN = "pin"
+        private const val EXTRA_NAME = "name"
         private const val EXTRA_PRESET = "preset"
 
         fun start(ctx: Context, pair: PairInfo, preset: Preset) {
@@ -219,6 +224,7 @@ class StreamService : LifecycleService() {
                 .putExtra(EXTRA_SERVER, pair.server)
                 .putExtra(EXTRA_ROOM, pair.room)
                 .putExtra(EXTRA_PIN, pair.pin)
+                .putExtra(EXTRA_NAME, pair.name)
                 .putExtra(EXTRA_PRESET, preset.name)
             ContextCompat.startForegroundService(ctx, i)
         }

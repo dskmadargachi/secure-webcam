@@ -33,7 +33,24 @@ enum class Route(val label: String) {
 
 enum class Phase { IDLE, CONNECTING, WAITING, NEGOTIATING, STREAMING, RECONNECTING, ENDED }
 
-data class PairInfo(val server: String, val room: String, val pin: String)
+/** [name] is the PC's friendly name (shown in the history); it is optional and purely cosmetic. */
+data class PairInfo(val server: String, val room: String, val pin: String, val name: String = "")
+
+/** One entry of the "Recent PCs" list on the home screen. */
+data class HistoryEntry(val name: String, val host: String, val connectedAt: Long) {
+    val title: String get() = name.ifBlank { host.ifBlank { "PC" } }
+}
+
+/** "just now", "5 min ago", "3 h ago", "2 days ago". */
+fun relativeTime(thenMs: Long, nowMs: Long = System.currentTimeMillis()): String {
+    val min = ((nowMs - thenMs).coerceAtLeast(0)) / 60_000
+    return when {
+        min < 1 -> "just now"
+        min < 60 -> "$min min ago"
+        min < 24 * 60 -> "${min / 60} h ago"
+        else -> "${min / (24 * 60)} d ago"
+    }
+}
 
 data class StreamState(
     val phase: Phase = Phase.IDLE,
@@ -64,12 +81,15 @@ object PairParser {
         return if (s.startsWith("wss://", ignoreCase = true) && s.length > 8) s else null
     }
 
-    fun fromFields(server: String, room: String, pin: String): PairInfo? {
+    fun fromFields(server: String, room: String, pin: String, name: String = ""): PairInfo? {
         val srv = normalizeServer(server) ?: return null
         val r = room.trim()
         val p = pin.trim()
-        return if (ROOM.matches(r) && PIN.matches(p)) PairInfo(srv, r, p) else null
+        return if (ROOM.matches(r) && PIN.matches(p)) PairInfo(srv, r, p, cleanName(name)) else null
     }
+
+    private fun cleanName(raw: String): String =
+        raw.filter { !it.isISOControl() }.trim().take(40)
 
     fun parse(raw: String): PairInfo? {
         val u = runCatching { Uri.parse(raw.trim()) }.getOrNull() ?: return null
@@ -78,6 +98,7 @@ object PairParser {
             u.getQueryParameter("s") ?: return null,
             u.getQueryParameter("r") ?: return null,
             u.getQueryParameter("p") ?: return null,
+            u.getQueryParameter("n").orEmpty(),
         )
     }
 }
