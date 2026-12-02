@@ -12,6 +12,7 @@ import com.securecam.sender.service.ControlProtocol
 import org.webrtc.DataChannel
 import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.DefaultVideoEncoderFactory
+import org.webrtc.RtpParameters
 import org.webrtc.EglBase
 import org.webrtc.IceCandidate
 import org.webrtc.MediaConstraints
@@ -171,6 +172,8 @@ class RtcManager(
     fun applyBitrate(preset: Preset) {
         val sender = pc?.senders?.firstOrNull { it.track()?.kind() == "video" } ?: return
         val params = sender.parameters
+        // A webcam should stay smooth: under load drop resolution first, not the frame rate.
+        params.degradationPreference = RtpParameters.DegradationPreference.MAINTAIN_FRAMERATE
         params.encodings.forEach {
             it.maxBitrateBps = preset.maxKbps * 1000
             it.minBitrateBps = preset.minKbps * 1000

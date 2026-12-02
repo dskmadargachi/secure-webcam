@@ -102,6 +102,8 @@ class Controller:
         self._tasks = set()
         self._pc_tasks = set()
         self._video_info = ((0, 0), 0.0)
+        self._vcam_retry_at = 0.0
+        self._vcam_opening = False
 
     # ------------------------------------------------------------ helpers
     def status(self, text, level="info"):
@@ -125,6 +127,15 @@ class Controller:
         await self.start_session()
 
     async def open_vcam(self):
+        if self._vcam_opening:
+            return
+        self._vcam_opening = True
+        try:
+            await self._open_vcam()
+        finally:
+            self._vcam_opening = False
+
+    async def _open_vcam(self):
         if not self.vcam_enabled:
             self.vcam.close()
             self.emit("vcam", "Virtual camera: off")
@@ -358,9 +369,13 @@ class Controller:
                 frame = await track.recv()
                 drop_backlog(track)
                 now = time.monotonic()
+                if self.vcam_enabled and not self.vcam.active and now - self._vcam_retry_at > 5.0:
+                    # The driver may have been busy at start-up (OBS open, driver just installed...): keep trying.
+                    self._vcam_retry_at = now
+                    self._spawn(self.open_vcam(), self._pc_tasks)
                 if self.vcam_enabled and self.vcam.active:
                     self.vcam.push(self.comp.compose(frame, self.vcam.width, self.vcam.height))
-                if now - last_prev > 0.05:
+                if now - last_prev > 0.066:
                     last_prev = now
                     pw = 640
                     ph = max(2, round(pw * frame.height / frame.width) // 2 * 2)

@@ -39,6 +39,7 @@ class VirtualCam:
     def __init__(self):
         self._cam = None
         self.width, self.height, self.fps = 1280, 720, 30
+        self.last_error = ""
 
     @property
     def active(self):
@@ -48,17 +49,29 @@ class VirtualCam:
         self.close()
         try:
             import pyvirtualcam
-
-            self._cam = pyvirtualcam.Camera(
-                width=width, height=height, fps=fps, fmt=pyvirtualcam.PixelFormat.RGB
-            )
-            self.width, self.height, self.fps = width, height, fps
-            self.push_black()
-            return f"Virtual camera ready: {self._cam.device}"
-        except Exception as exc:  # driver missing, device busy, ...
-            self._cam = None
-            log.warning("virtual camera unavailable: %s", exc)
-            return f"Virtual camera unavailable (install OBS Studio): {exc}"
+        except Exception as exc:
+            log.warning("pyvirtualcam import failed: %s", exc)
+            return f"Virtual camera unavailable: {exc}"
+        errors = []
+        for backend in (None, "obs", "unitycapture"):  # default first, then the known Windows drivers
+            try:
+                kwargs = {} if backend is None else {"backend": backend}
+                self._cam = pyvirtualcam.Camera(
+                    width=width, height=height, fps=fps, fmt=pyvirtualcam.PixelFormat.RGB, **kwargs
+                )
+                self.width, self.height, self.fps = width, height, fps
+                self.push_black()
+                self.last_error = ""
+                return f"Virtual camera ready: {self._cam.device}"
+            except Exception as exc:  # driver missing, device busy, ...
+                self._cam = None
+                errors.append(f"{backend or 'default'}: {exc}")
+        log.warning("virtual camera unavailable: %s", "; ".join(errors))
+        self.last_error = errors[0] if errors else "unknown error"
+        return (
+            "Virtual camera unavailable. Install OBS Studio, and if OBS is open stop its own "
+            f"Virtual Camera (only one app can feed it). Retrying automatically. [{self.last_error}]"
+        )
 
     def push(self, rgb):
         if self._cam is None:

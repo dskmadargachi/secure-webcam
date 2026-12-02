@@ -295,6 +295,7 @@ class MainWindow(QMainWindow):
         self.pair_dlg = PairDialog(api, self)
         self.settings_dlg = SettingsDialog(api, settings, default_server, self)
         bridge.vcam.connect(self.settings_dlg.vcam_lbl.setText)
+        bridge.vcam.connect(self._on_vcam_message)
 
         root = QWidget()
         self.setCentralWidget(root)
@@ -372,6 +373,11 @@ class MainWindow(QMainWindow):
         row.addWidget(self.dot)
         row.addWidget(self.status_lbl, 1)
         lay.addLayout(row)
+        self.vcam_hint = QLabel("")
+        self.vcam_hint.setWordWrap(True)
+        self.vcam_hint.setStyleSheet(f"color: {theme.AMBER};")
+        self.vcam_hint.hide()
+        lay.addWidget(self.vcam_hint)
         return card
 
     def _build_control_panel(self) -> QFrame:
@@ -491,6 +497,12 @@ class MainWindow(QMainWindow):
         if stats.get("w"):
             self.res_pill.set_state(f"{stats['w']}×{stats['h']}", theme.TEXT)
             self.fps_pill.set_state(f"{stats['fps']:.0f} FPS", theme.TEXT)
+
+    def _on_vcam_message(self, text):
+        bad = str(text).startswith("Virtual camera unavailable")
+        self.vcam_hint.setText(text if bad else "")
+        self.vcam_hint.setVisible(bad)
+        self.vcam_pill.setToolTip(str(text))
 
     def on_vcam_on(self, on):
         if on:
