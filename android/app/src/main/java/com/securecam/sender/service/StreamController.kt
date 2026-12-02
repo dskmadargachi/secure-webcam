@@ -56,6 +56,7 @@ class StreamController(private val app: Context, owner: LifecycleOwner) {
     private var stopped = false
     private var lastSwitchAt = 0L
     private var relayAvailable = true
+    private var relayNote = ""
     private var failures = 0
 
     fun start(pair: PairInfo, preset: Preset) {
@@ -77,6 +78,7 @@ class StreamController(private val app: Context, owner: LifecycleOwner) {
                 iceServers = parseIce(m.optJSONArray("iceServers"))
                 peerPresent = m.optBoolean("peerPresent")
                 relayAvailable = m.optBoolean("relay", true)
+                relayNote = m.optString("relayNote")
                 if (!peerPresent) set(Phase.WAITING, "Waiting for the PC receiver…")
                 else if (!(state.value.phase == Phase.STREAMING && rtc.isConnected)) negotiate()
             }
@@ -100,7 +102,7 @@ class StreamController(private val app: Context, owner: LifecycleOwner) {
     private fun negotiate() {
         set(
             Phase.NEGOTIATING,
-            if (failures > 0 && !relayAvailable) NO_RELAY_HINT else "Negotiating secure connection…",
+            if (failures > 0 && !relayAvailable) relayHint(relayNote) else "Negotiating secure connection…",
         )
         rtc.startNegotiation(iceServers, state.value.preset)
     }
@@ -302,9 +304,13 @@ class StreamController(private val app: Context, owner: LifecycleOwner) {
         return out
     }
 
-    private companion object {
-        const val NO_RELAY_HINT =
-            "Can't reach the PC directly. Mobile data usually needs a TURN relay: add one to your signaling server (see README)."
+    private fun relayHint(note: String) = when {
+        note.startsWith("cloudflare_error_401") || note.startsWith("cloudflare_error_403") ->
+            "No direct path to the PC. The server's Cloudflare TURN key was rejected (${note.removePrefix("cloudflare_error_")}): recheck CF_TURN_KEY_ID and CF_TURN_API_TOKEN."
+        note.startsWith("cloudflare") ->
+            "No direct path to the PC and the TURN relay failed ($note). Check the Cloudflare TURN key settings on the server."
+        else ->
+            "No direct path to the PC. Mobile data needs a TURN relay and the server has none yet: add CF_TURN_KEY_ID and CF_TURN_API_TOKEN to the worker."
     }
 
     private fun errorText(code: String) = when (code) {

@@ -137,6 +137,7 @@ class Controller:
         self.remote = None    # last sanitised status packet from the phone
         self.ice_servers = []
         self.relay = True  # does the signaling server provide a TURN relay?
+        self.relay_note = ""
         self._sig_task = None
         self._tasks = set()
         self._pc_tasks = set()
@@ -264,6 +265,7 @@ class Controller:
         if kind == "joined":
             self.ice_servers = self._parse_ice(msg.get("iceServers") or [])
             self.relay = bool(msg.get("relay", True))
+            self.relay_note = str(msg.get("relayNote") or "")
             self.status("Ready. Scan the QR code with the SecureCam Android app.", "ok")
         elif kind == "peer-joined":
             self.phase("paired")
@@ -326,8 +328,8 @@ class Controller:
                         self.status("Stream lost — waiting for the phone to reconnect…", "warn")
                     else:
                         self.status(
-                            "No direct path to the phone. Over mobile data a TURN relay is required: "
-                            "add one to your signaling server (see README).",
+                            "No direct path to the phone. Over mobile data a TURN relay is required "
+                            f"(server reports: {self.relay_note or 'none configured'}). See README.",
                             "warn",
                         )
 

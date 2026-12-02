@@ -58,6 +58,7 @@ export class Room {
   private sessionTimer: ReturnType<typeof setTimeout> | null = null;
   private sweeper: ReturnType<typeof setInterval> | null = null;
   private timersStarted = false;
+  private relayNote = "none"; // why a TURN relay is / is not available (shown to the user)
 
   constructor(_state: DurableObjectState, private env: Env) {}
 
@@ -166,7 +167,7 @@ export class Room {
       if (this.lobbyTimer) { clearTimeout(this.lobbyTimer); this.lobbyTimer = null; }
     }
     const relay = iceServers.some((s) => JSON.stringify(s.urls ?? "").includes("turn"));
-    this.send(ws, { type: "joined", role, peerPresent: !!other, iceServers, relay });
+    this.send(ws, { type: "joined", role, peerPresent: !!other, iceServers, relay, relayNote: this.relayNote });
     if (other) this.send(other.ws, { type: "peer-joined" });
     return peer;
   }
@@ -243,6 +244,7 @@ export class Room {
     if (stun.length) list.push({ urls: stun });
 
     if (e.TURN_URLS && e.TURN_USERNAME && e.TURN_CREDENTIAL) {
+      this.relayNote = "static";
       list.push({
         urls: e.TURN_URLS.split(",").map((s) => s.trim()).filter(Boolean),
         username: e.TURN_USERNAME,
@@ -259,13 +261,15 @@ export class Room {
             body: JSON.stringify({ ttl: 12 * 3600 }),
           },
         );
+        if (!r.ok) this.relayNote = `cloudflare_error_${r.status}`;
         if (r.ok) {
+          this.relayNote = "cloudflare";
           const j = (await r.json()) as { iceServers?: unknown };
           const s = j.iceServers;
           if (Array.isArray(s)) list.push(...(s as Array<Record<string, unknown>>));
           else if (s && typeof s === "object") list.push(s as Record<string, unknown>);
         }
-      } catch { /* TURN is optional */ }
+      } catch { this.relayNote = "cloudflare_unreachable"; /* TURN is optional */ }
     }
     return list;
   }

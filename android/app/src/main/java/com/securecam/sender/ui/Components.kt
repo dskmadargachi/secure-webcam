@@ -240,7 +240,10 @@ fun StatusPill(st: StreamState, modifier: Modifier = Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(9.dp).background(dot, CircleShape))
             Spacer(Modifier.width(8.dp))
-            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2)
+            Text(
+                title, color = Color.White, fontWeight = FontWeight.SemiBold,
+                fontSize = if (streaming) 14.sp else 13.sp, maxLines = 6,
+            )
         }
         if (streaming) {
             Spacer(Modifier.height(5.dp))
