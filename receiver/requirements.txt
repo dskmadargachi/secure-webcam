@@ -1,4 +1,7 @@
 aiortc>=1.9.0
+# Newer majors (cryptography 51 / pyopenssl 26.5) break aiortc's DTLS handshake; these are the verified versions.
+cryptography>=44,<51
+pyopenssl>=25,<26.5
 websockets>=12.0,<16
 PySide6>=6.6,<7
 pyvirtualcam>=0.11.0
