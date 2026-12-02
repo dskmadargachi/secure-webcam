@@ -4,6 +4,7 @@ import ipaddress
 import logging
 import secrets
 import socket
+import threading
 import time
 from urllib.parse import urlencode
 
@@ -81,6 +82,43 @@ def path_info(pc) -> str:
     }.get(route_kind(pc), "path unknown")
 
 
+class FrameWorker(threading.Thread):
+    """Runs the heavy per-frame work (scale, virtual camera, preview) off the asyncio loop.
+
+    If that work ran on the loop, a slow PC would delay ICE/RTCP replies (round-trip times of seconds) and
+    the stream would lag. Only the newest frame is kept, so latency can never build up."""
+
+    def __init__(self, handler):
+        super().__init__(daemon=True, name="frame-worker")
+        self._handler = handler
+        self._event = threading.Event()
+        self._lock = threading.Lock()
+        self._latest = None
+        self._running = True
+
+    def submit(self, frame):
+        with self._lock:
+            self._latest = frame  # replaces any frame that has not been processed yet
+        self._event.set()
+
+    def run(self):
+        while self._running:
+            self._event.wait()
+            self._event.clear()
+            with self._lock:
+                frame, self._latest = self._latest, None
+            if frame is None:
+                continue
+            try:
+                self._handler(frame)
+            except Exception:
+                log.exception("frame processing failed")
+
+    def stop(self):
+        self._running = False
+        self._event.set()
+
+
 class Controller:
     def __init__(self, emit):
         self.emit = emit  # emit(name, payload) -> thread-safe UI notification
@@ -104,6 +142,9 @@ class Controller:
         self._video_info = ((0, 0), 0.0)
         self._vcam_retry_at = 0.0
         self._vcam_opening = False
+        self._last_preview = 0.0
+        self._worker = FrameWorker(self._process_frame)
+        self._worker.start()
 
     # ------------------------------------------------------------ helpers
     def status(self, text, level="info"):
@@ -199,6 +240,7 @@ class Controller:
 
     async def shutdown(self):
         await self.kill()
+        self._worker.stop()
         self.vcam.close()
         self.audio.close()
 
@@ -363,7 +405,7 @@ class Controller:
         self.emit("stats", None)
 
     async def _pump_video(self, pc, track):
-        frames, t0, fps, last_prev = 0, time.monotonic(), 0.0, 0.0
+        frames, t0, fps = 0, time.monotonic(), 0.0
         try:
             while pc is self.pc:
                 frame = await track.recv()
@@ -373,13 +415,7 @@ class Controller:
                     # The driver may have been busy at start-up (OBS open, driver just installed...): keep trying.
                     self._vcam_retry_at = now
                     self._spawn(self.open_vcam(), self._pc_tasks)
-                if self.vcam_enabled and self.vcam.active:
-                    self.vcam.push(self.comp.compose(frame, self.vcam.width, self.vcam.height))
-                if now - last_prev > 0.066:
-                    last_prev = now
-                    pw = 640
-                    ph = max(2, round(pw * frame.height / frame.width) // 2 * 2)
-                    self.emit("preview", frame.reformat(width=pw, height=ph, format="rgb24").to_ndarray())
+                self._worker.submit(frame)  # heavy work happens on the worker thread
                 frames += 1
                 if now - t0 >= 1.0:
                     fps, frames, t0 = frames / (now - t0), 0, now
@@ -388,6 +424,17 @@ class Controller:
             pass
         except Exception:
             log.exception("video pump crashed")
+
+    def _process_frame(self, frame):
+        """Worker thread: compose into the virtual camera and produce a throttled preview."""
+        if self.vcam_enabled and self.vcam.active:
+            self.vcam.push(self.comp.compose(frame, self.vcam.width, self.vcam.height))
+        now = time.monotonic()
+        if now - self._last_preview > 0.066:
+            self._last_preview = now
+            pw = 640
+            ph = max(2, round(pw * frame.height / frame.width) // 2 * 2)
+            self.emit("preview", frame.reformat(width=pw, height=ph, format="rgb24").to_ndarray())
 
     async def _pump_audio(self, track):
         try:
